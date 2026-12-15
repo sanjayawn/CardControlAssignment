@@ -1,0 +1,73 @@
+@api = http://localhost:5100
+@idp = http://localhost:5090
+
+### 1. Get a partner access token (client credentials)
+# @name token
+POST {{idp}}/oauth2/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=client_credentials&client_id=partner-app&client_secret=dev-only-partner-app-secret&scope=api://card-control/.default
+
+### 2. Encrypt a PAN first (the partner's side), then paste it below:
+#   dotnet run starter/tools/jwe-tool.cs -- encrypt --key .dev-keys/bank-dev-1.public.pem 4111111111111111
+@encryptedPan = paste-the-compact-jwe-here
+
+### 3. Lock a card
+POST {{api}}/api/v1/cards/lock
+Authorization: Bearer {{token.response.body.access_token}}
+X-Initiating-User: jane.smith@acme.example
+Content-Type: application/json
+
+{
+  "encryptedPan": "{{encryptedPan}}",
+  "corporateId": "CORP-1001"
+}
+
+### 4. Unlock the same card
+POST {{api}}/api/v1/cards/unlock
+Authorization: Bearer {{token.response.body.access_token}}
+X-Initiating-User: jane.smith@acme.example
+Content-Type: application/json
+
+{
+  "encryptedPan": "{{encryptedPan}}",
+  "corporateId": "CORP-1001"
+}
+
+### 5. Entitlement failure: a corporate this partner is not enabled for
+POST {{api}}/api/v1/cards/lock
+Authorization: Bearer {{token.response.body.access_token}}
+X-Initiating-User: jane.smith@acme.example
+Content-Type: application/json
+
+{
+  "encryptedPan": "{{encryptedPan}}",
+  "corporateId": "CORP-3003"
+}
+
+### 6. Authentication failure: no bearer token
+POST {{api}}/api/v1/cards/lock
+X-Initiating-User: jane.smith@acme.example
+Content-Type: application/json
+
+{
+  "encryptedPan": "{{encryptedPan}}",
+  "corporateId": "CORP-1001"
+}
+
+### 7. A plaintext PAN is refused by the contract itself
+POST {{api}}/api/v1/cards/lock
+Authorization: Bearer {{token.response.body.access_token}}
+X-Initiating-User: jane.smith@acme.example
+Content-Type: application/json
+
+{
+  "encryptedPan": "4111111111111111",
+  "corporateId": "CORP-1001"
+}
+
+### Health probe
+GET {{api}}/healthz
+
+### OpenAPI document
+GET {{api}}/openapi/v1.json
